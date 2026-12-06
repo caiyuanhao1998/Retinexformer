@@ -4,6 +4,7 @@ import argparse
 from base64 import b64encode
 import importlib.util
 from inspect import signature
+import os
 from pathlib import Path
 from threading import Lock
 from time import perf_counter
@@ -215,8 +216,9 @@ def project_badges():
         badge = (f'<span class="hub-brand">{logo}<span>{brand}</span></span>'
                  f'<span class="hub-resource">{resource}</span>')
         badges.append((label, url, badge))
+    current_space_url = f"https://huggingface.co/spaces/{os.getenv('SPACE_ID', '')}"
     links = (f'<a href="{url}" aria-label="{label}" title="{label}" target="_blank" '
-             f'rel="noopener noreferrer">{badge}</a>' for label, url, badge in badges)
+             f'rel="noopener noreferrer">{badge}</a>' for label, url, badge in badges if url != current_space_url)
     return '<nav aria-label="Project resources">' + "".join(links) + '</nav>'
 
 
