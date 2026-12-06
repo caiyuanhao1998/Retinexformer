@@ -433,28 +433,27 @@ hf download CaiYuanhao/Retinexformer --include "*.pth" --local-dir pretrained_we
 
 Download our models from [Baidu Disk](https://pan.baidu.com/s/13zNqyKuxvLBiQunIxG_VhQ?pwd=cyh2) (code: `cyh2`) or [Google Drive](https://drive.google.com/drive/folders/1ynK5hfQachzc8y96ZumhkPPDXzHJwaQV?usp=drive_link). Put them in folder `pretrained_weights`. Keep the MST++ weights in `pretrained_weights/MST_Plus_Plus_NTIRE/`, matching the Hugging Face download layout.
 
-### 3.1 Interactive inference demo (Gradio)
-
-Try the [online demo on Hugging Face](https://huggingface.co/spaces/CaiYuanhao/Retinexformer), or run it locally as follows.
-
-After installing the environment in Section 1.1 or 1.2 and placing the downloaded models in `pretrained_weights`, launch the demo from the repository root:
-
-```bash
-conda activate Retinexformer  # or: conda activate torch2
-python app.py
-```
-
-Open **http://127.0.0.1:7862**, upload an image or click a bundled example, choose a model, and click **Enhance image**. Use the download icon to save the result as a PNG.
-
-In **Advanced settings**, **Input gamma** adjusts the input for the next run and **Output brightness** updates the current result. Both default to 1. **Max image size** sets the longest edge, and **Use self-ensemble** averages eight predictions.
-
-CUDA is selected automatically when available. Use `python app.py --cpu` for CPU inference or `python app.py --device cuda:1` to select a GPU. On a remote server, forward the port with `ssh -L 7862:127.0.0.1:7862 username@server` before opening the URL locally.
+### 3.1. Gradio Demo
 
 ![Retinexformer online demo showing a low-light input, its enhanced result and the advanced settings](figure/inference_demo.png)
 
-*Five LOL-v1 example images are included; [source and attribution](demo/examples/README.md).*
+Try the [online demo](https://huggingface.co/spaces/CaiYuanhao/Retinexformer) or launch it locally.
 
-### 3.2 Benchmark evaluation
+```bash
+python app.py
+```
+
+Open <http://127.0.0.1:7862>, upload a photo or choose a [bundled example](demo/examples/README.md), and click **Enhance image**.
+
+### 3.2. Inference Demo
+
+```bash
+python infer.py
+```
+
+This enhances the bundled example and saves `results/demo/111.png`. Use `--image path/to/photo.jpg` for your own image.
+
+### 3.3. Benchmark Evaluation
 
 Prepare the corresponding benchmark datasets following Section 2, then run the original evaluation commands below.
 
