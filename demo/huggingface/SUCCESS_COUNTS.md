@@ -4,11 +4,10 @@ The hosted demo records one successful run after image enhancement and output
 brightness processing finish. Invalid inputs, failed inference, brightness-only
 adjustments, page visits, and downloads do not increment the counter.
 
-Badges at the right edge of the title row show the last 30 days' total and today's
-successful runs. The **Daily success history** panel contains the daily table
-for today and the preceding 29 days. Dates use
-`America/Los_Angeles`. Missing history is displayed as **No historical data**;
-recorded activity is summed immediately, even before 30 days of history exist.
+The two counters at the right of the hosted demo's title show successful runs
+today and over the last 30 days, including today. Dates use `America/Los_Angeles`.
+A dash indicates unavailable counts. The totals include recorded activity from
+the day tracking started.
 
 Counters are stored in the private dataset `CaiYuanhao/space-success-stats`.
 Set `SPACE_STATS_TOKEN` as a Space Secret with a long-lived fine-grained token
@@ -26,8 +25,7 @@ Optimistic commits prevent concurrent writers from overwriting one another.
 If storage remains unavailable after retries, inference still returns its result
 and an anonymous `SUCCESS_COUNT_NOT_SAVED` entry is logged for recovery.
 
-Badges load on page opening and update automatically after successful processing.
-**Refresh counts** reloads the badges and history from storage.
+Counters load when the page opens and update after a successful enhancement.
 Counts are cached for up to 30 seconds across processes.
 
 Run the persistence and calendar-boundary tests without GPU dependencies:

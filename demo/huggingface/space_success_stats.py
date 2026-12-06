@@ -198,7 +198,7 @@ def summarize(data, channel, *, now=None):
     return summary, rows
 
 
-def success_badges(data, channel, *, now=None, title=None):
+def success_badges(data, channel, *, now=None):
     """Keep unavailable history distinct from a measured count of zero."""
     local, first_day, started, total = rolling_period(data, channel, now=now)
     recent, today = "—", "—"
@@ -211,70 +211,30 @@ def success_badges(data, channel, *, now=None, title=None):
         recent_note = (f"Successful runs from {first_day:%Y-%m-%d} through {local:%Y-%m-%d} "
                        f"({TIMEZONE}); recorded since {started:%Y-%m-%d}")
 
-    def chip(label, value, note):
-        return (
-            '<span style="display:inline-flex;align-items:center;gap:8px;padding:7px 12px;'
-            'border:1px solid var(--border-color-primary,#d1d5db);border-radius:999px;'
-            'background:var(--background-fill-secondary,#f9fafb);font-size:14px;" '
-            f'title="{html.escape(note, quote=True)}">'
-            f'<span style="color:var(--body-text-color-subdued,#6b7280)">{label}</span>'
-            f'<strong style="font-variant-numeric:tabular-nums">{html.escape(value)}</strong></span>'
-        )
+    def count(label, value, note):
+        return (f'<div title="{html.escape(note, quote=True)}"><dt>{label}</dt>'
+                f'<dd><strong>{html.escape(value)}</strong></dd></div>')
 
-    badges = ('<div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px;'
-            'margin-left:auto;flex:0 0 auto;" '
-            'aria-label="Successful runs">'
-            + chip("Last 30 days", recent, recent_note)
-            + chip("Today", today, today_note) + '</div>')
-    if title is None:
-        return badges
-    return ('<div style="display:flex;align-items:center;justify-content:space-between;'
-            'flex-wrap:wrap;gap:12px;width:100%;margin:0 0 8px;">'
-            '<h1 style="flex:1 1 20rem;min-width:0;margin:0;padding:0;'
-            'font-size:clamp(1.4rem,2.5vw,2rem);font-weight:600;line-height:1.25;">'
-            + html.escape(title) + '</h1>' + badges + '</div>')
+    return ('<dl aria-label="Successful runs">' + count("Last 30 days", recent, recent_note)
+            + count("Today", today, today_note) + '</dl>')
 
 
 class UsageDisplay:
-    """Align right-side badges with the title and refresh after successful runs."""
-
     def __init__(self, stats, channel):
         self.stats = stats
         self.channel = channel
-        self.header = None
-        self.title = None
 
-    def render_header(self, title):
+    def render_header(self):
         import gradio as gr
-        self.title = title
-        self.header = gr.HTML(success_badges(None, self.channel, title=title), elem_classes=["success-counts"])
+        self.header = gr.HTML(success_badges(None, self.channel), elem_id="rx-counts", padding=False)
 
     def load(self):
         try:
             data = self.stats.snapshot()
         except Exception:
-            return success_badges(None, self.channel, title=self.title), "Success counts are temporarily unavailable.", []
-        summary, rows = summarize(data, self.channel)
-        note = summary.split("\n\n", 1)[-1]
-        return success_badges(data, self.channel, title=self.title), note, rows
+            data = None
+        return success_badges(data, self.channel)
 
     def bind(self, demo, generation):
-        import gradio as gr
-        if self.header is None:
-            raise ValueError("Render the usage header before binding its events")
-        with gr.Accordion("Daily success history", open=False):
-            summary = gr.Markdown("Loading success counts…")
-            daily = gr.Dataframe(headers=[f"Date ({TIMEZONE})", "Successful runs"],
-                                 datatype=["str", "number"], value=[], interactive=False,
-                                 label="Daily successful runs", row_count=(0, "dynamic"))
-            refresh = gr.Button("Refresh counts", size="sm")
-        outputs = [self.header, summary, daily]
-
-        def refresh_counts():
-            with self.stats.lock:
-                self.stats.cached = None
-            return self.load()
-
-        demo.load(self.load, outputs=outputs, queue=False, api_name=False)
-        refresh.click(refresh_counts, outputs=outputs, queue=False, api_name=False)
-        generation.success(self.load, outputs=outputs, queue=False, api_name=False)
+        demo.load(self.load, outputs=self.header, queue=False, show_progress="hidden", api_name=False)
+        generation.success(self.load, outputs=self.header, queue=False, show_progress="hidden", api_name=False)

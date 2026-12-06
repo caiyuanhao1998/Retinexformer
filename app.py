@@ -1,6 +1,7 @@
 """Gradio inference demo for Retinexformer (no dataset or BasicSR install needed)."""
 
 import argparse
+from base64 import b64encode
 import importlib.util
 from inspect import signature
 from pathlib import Path
@@ -101,14 +102,15 @@ class Enhancer:
             self.checkpoints[str(path)] = path
 
     def refresh(self):
-        self.checkpoints = {
+        checkpoints = {
             str(path.relative_to(self.weights_dir)): path
             for path in sorted(self.weights_dir.rglob("*.pth"))
             if "mst" not in str(path.relative_to(self.weights_dir)).lower()
         }
         if getattr(self, "initial_weights", None):
-            self.checkpoints[self.initial_weights] = Path(self.initial_weights)
-        return list(self.checkpoints)
+            checkpoints[self.initial_weights] = Path(self.initial_weights)
+        self.checkpoints = checkpoints
+        return list(checkpoints)
 
     def default_weight(self):
         return self.initial_weights or next(
@@ -144,8 +146,9 @@ class Enhancer:
     def process(self, image, weights, gamma=1.0, max_size=1280, ensemble=False):
         if image is None:
             raise gr.Error("Upload a low-light image first.")
-        if not weights or weights not in self.checkpoints:
-            raise gr.Error("Select a .pth checkpoint; add it to pretrained_weights and click Refresh weights.")
+        checkpoint = self.checkpoints.get(weights)
+        if checkpoint is None:
+            raise gr.Error("Add a Retinexformer .pth checkpoint to the weights directory and reload the page.")
         if not 0.1 <= float(gamma) <= 5:
             raise gr.Error("Gamma must be between 0.1 and 5.")
         if max_size is None or int(max_size) < 0:
@@ -160,7 +163,7 @@ class Enhancer:
         try:
             with self.lock:
                 started = perf_counter()
-                model = self.load_model(self.checkpoints[weights])
+                model = self.load_model(checkpoint)
                 tensor = tensor.to(self.device).pow(float(gamma))
                 output = forward_image(model, tensor, bool(ensemble))
                 array = output[0].permute(1, 2, 0).cpu().numpy()
@@ -190,96 +193,149 @@ def apply_brightness(image, brightness, details=""):
     return result, f"{details}\nOutput brightness: {float(brightness):.2f}×"
 
 
-def build_demo(enhancer, *, max_size_choices=None, default_max_size=1280, on_success=None, usage=None):
-    with gr.Blocks(
-        title="Retinexformer · Low-Light Image Enhancement",
-        theme=gr.themes.Soft(primary_hue="indigo", neutral_hue="slate"),
-        css="footer {display: none !important;}",
-        analytics_enabled=False,
-    ) as demo:
-        if usage is not None:
-            usage.render_header("Retinexformer")
-        else:
-            gr.HTML(
-                '<div style="display:flex;align-items:center;justify-content:space-between;'
-                'flex-wrap:wrap;gap:12px;width:100%;margin:0 0 8px;">'
-                '<h1 style="flex:1 1 20rem;min-width:0;margin:0;padding:0;'
-                'font-size:clamp(1.4rem,2.5vw,2rem);font-weight:600;line-height:1.25;">'
-                'Retinexformer</h1></div>'
-            )
-        gr.Markdown(
-            "### Low-Light Image Enhancement\n"
-            "Upload a dark photo, choose a checkpoint, and reveal the details. "
-            "Compare the input and enhanced image side by side, then download the result."
-        )
-        base_image = gr.State(value=None)
-        base_details = gr.State(value="")
-        with gr.Row():
-            source = gr.Image(label="Low-light image", type="pil", sources=["upload"], height=380)
-            result = gr.Image(label="Enhanced result", type="pil", format="png", height=380,
-                              interactive=False, show_download_button=True)
-        example_paths = sorted((ROOT / "demo/examples").glob("*.png"))
-        if example_paths:
-            gr.Examples(
-                examples=[[str(path)] for path in example_paths], inputs=[source],
-                label="Example images — click a thumbnail, then Enhance image",
-                examples_per_page=5, cache_examples=False,
-            )
-        with gr.Row():
-            weights = gr.Dropdown(choices=list(enhancer.checkpoints), value=enhancer.default_weight(),
-                                  label="Model weights", scale=4,
-                                  info="Retinexformer .pth files in pretrained_weights.")
-            refresh = gr.Button("Refresh weights", scale=1)
-        brightness = gr.Slider(
-            0.1, 3.0, value=1.0, step=0.01, label="Output brightness",
-            info="1 = model output; >1 brighter, <1 darker. After enhancement, release to update instantly.",
-        )
-        with gr.Row():
-            gamma = gr.Slider(0.1, 5, value=1, step=0.01, label="Gamma curve",
-                              info="1 = original input; lower values brighten the input.")
-            size_choices = max_size_choices if max_size_choices is not None else [
-                ("512 px", 512), ("1024 px", 1024),
-                ("1280 px", 1280), ("2048 px", 2048),
-            ]
-            max_size = gr.Dropdown(choices=size_choices,
-                                   value=default_max_size, label="Maximum image size",
-                                   info="Longest edge. Larger photos are resized before inference.")
-            ensemble = gr.Checkbox(value=False, label="Self-ensemble (8 passes)",
-                                   info="Average flipped / rotated predictions; takes longer.")
-        with gr.Row():
-            run = gr.Button("Enhance image", variant="primary", scale=3)
-            clear = gr.ClearButton([source, result], value="Clear images", scale=1)
-        info = gr.Textbox(
-            label="Inference details", interactive=False, lines=3,
-            info="Selected weights, CPU/GPU, elapsed time, input/output dimensions and enhancement settings.",
-        )
-        gr.Markdown(
-            f"**Device:** `{enhancer.device}` · **Tip:** Start with Gamma = 1.0. "
-            "Use the download icon on the result to save a PNG.\n\n"
-            "[Paper](https://arxiv.org/abs/2303.06705) · "
-            "[Code](https://github.com/caiyuanhao1998/Retinexformer) · "
-            "[Pretrained models](https://huggingface.co/CaiYuanhao/Retinexformer)"
-        )
+def project_badges():
+    def badge_image(name):
+        svg = (ROOT / "figure/badges" / f"{name}.svg").read_bytes()
+        data = b64encode(svg).decode("ascii")
+        return f'<img src="data:image/svg+xml;base64,{data}" alt="">'
 
-        def refresh_weights():
-            choices = enhancer.refresh()
-            return gr.Dropdown(choices=choices, value=enhancer.default_weight())
+    resources = (
+        ("GitHub", "github", "https://github.com/caiyuanhao1998/Retinexformer"),
+        ("Zhihu", "zhihu", "https://zhuanlan.zhihu.com/p/657927878"),
+        ("arXiv", "arxiv", "https://arxiv.org/abs/2303.06705"),
+        ("Project page", "project", "https://caiyuanhao1998.github.io/project/Retinexformer/"),
+        ("NTIRE 2024 leaderboard", "ntire", "https://codalab.lisn.upsaclay.fr/competitions/17640#results"),
+    )
+    badges = [(label, url, badge_image(name)) for label, name, url in resources]
+    logo = badge_image("huggingface")
+    for label, brand, resource, url in (
+        ("Hugging Face models", "Hugging Face", "models", "https://huggingface.co/CaiYuanhao/Retinexformer"),
+        ("Gradio online demo", "Gradio", "online demo", "https://huggingface.co/spaces/CaiYuanhao/Retinexformer"),
+    ):
+        badge = (f'<span class="hub-brand">{logo}<span>{brand}</span></span>'
+                 f'<span class="hub-resource">{resource}</span>')
+        badges.append((label, url, badge))
+    links = (f'<a href="{url}" aria-label="{label}" title="{label}" target="_blank" '
+             f'rel="noopener noreferrer">{badge}</a>' for label, url, badge in badges)
+    return '<nav aria-label="Project resources">' + "".join(links) + '</nav>'
+
+
+def build_demo(enhancer, *, max_size_choices=None, default_max_size=1280, on_success=None, usage=None):
+    sizes = max_size_choices if max_size_choices is not None else [
+        ("512 px", 512), ("1024 px", 1024),
+        ("1280 px", 1280), ("2048 px", 2048),
+    ]
+    examples = sorted((ROOT / "demo/examples").glob("*.png"))
+    theme = gr.themes.Base(primary_hue="indigo", neutral_hue="slate", font=("Inter", "system-ui", "sans-serif")).set(
+        body_background_fill="#f5f7fb", border_color_primary="#d6deea",
+        body_text_color_subdued="#475870", body_text_color_subdued_dark="*neutral_300",
+        button_primary_background_fill="#3659a1", button_primary_background_fill_hover="#294783",
+        button_primary_text_color="white", button_primary_text_color_dark="white",
+        button_primary_background_fill_dark="#425fa6", block_shadow="none", layout_gap="14px",
+        slider_color="#3659a1", slider_color_dark="#a5b7ff",
+    )
+    with gr.Blocks(title="Retinexformer · ICCV 2023", theme=theme,
+                   css_paths=ROOT / "demo.css", analytics_enabled=False) as demo:
+        with gr.Row(elem_id="rx-header"):
+            gr.HTML('<h1>Retinexformer <span>· ICCV 2023</span></h1>',
+                    elem_id="rx-title", padding=False)
+            if usage is not None:
+                usage.render_header()
+            gr.HTML(project_badges(), elem_id="rx-badges", padding=False)
+
+        base_image = gr.State(None)
+        # Keep the existing /enhance response (PNG, details) for API clients.
+        details_output = gr.Textbox(visible=False)
+        with gr.Row(elem_id="rx-workspace"):
+            with gr.Column(min_width=0, elem_id="rx-input-pane", elem_classes="rx-pane"):
+                source = gr.Image(label="Low-light image", type="pil", sources=["upload"], show_share_button=True,
+                                  height="var(--rx-image-height)", elem_id="rx-source")
+                if examples:
+                    thumbs = gr.Examples(examples=[[str(path)] for path in examples], inputs=source,
+                                         elem_id="rx-examples", examples_per_page=5, cache_examples=False)
+                    thumbs.dataset.show_label = False
+                weights = gr.Dropdown(choices=list(enhancer.checkpoints), value=enhancer.default_weight(),
+                                      label="Model weights", filterable=False, elem_id="rx-model")
+                with gr.Row(elem_id="rx-actions"):
+                    run = gr.Button("Enhance image", variant="primary", elem_id="rx-run")
+                    clear = gr.ClearButton(value="Clear images", elem_id="rx-clear")
+            with gr.Column(min_width=0, elem_id="rx-output-pane", elem_classes="rx-pane"):
+                result = gr.Image(label="Enhanced result", type="pil", format="png", interactive=False,
+                                  show_download_button=True, show_share_button=True,
+                                  height="var(--rx-image-height)", elem_id="rx-result")
+                with gr.Accordion("Advanced settings", open=True, elem_id="rx-advanced"):
+                    with gr.Row(elem_id="rx-settings"):
+                        gamma = gr.Slider(minimum=0.1, maximum=5.0, value=1.0, step=0.01,
+                                          label="Input gamma", elem_id="rx-gamma")
+                        brightness = gr.Slider(minimum=0.1, maximum=3.0, value=1.0, step=0.01,
+                                               label="Output brightness", elem_id="rx-brightness")
+                    with gr.Row(elem_id="rx-options"):
+                        max_size = gr.Dropdown(choices=sizes, value=default_max_size, label="Max image size",
+                                               filterable=False, elem_id="rx-size")
+                        ensemble = gr.Checkbox(value=False, label="Use self-ensemble", elem_id="rx-ensemble")
+        clear.add([source, result])
+
+        if usage is None:
+            def refresh_weights(selected):
+                choices = enhancer.refresh()
+                value = selected if selected in choices else enhancer.default_weight()
+                return gr.Dropdown(choices=choices, value=value)
+
+            demo.load(refresh_weights, inputs=weights, outputs=weights, queue=False,
+                      show_progress="hidden", api_name="refresh_weights")
 
         def enhance(image, weight, gamma_value, size, use_ensemble, brightness_value):
+            if image is None:
+                raise gr.Error("Upload a low-light image or select an example.")
+            if gamma_value is None or brightness_value is None:
+                raise gr.Error("Enter a number for input gamma and output brightness.")
             original, details = enhancer.process(image, weight, gamma_value, size, use_ensemble)
-            adjusted, displayed_details = apply_brightness(original, brightness_value, details)
+            adjusted, message = apply_brightness(original, brightness_value, details)
             if on_success is not None:
                 on_success()
-            return adjusted, displayed_details, original, details
+            return adjusted, message, original
 
-        source.change(lambda: (None, None, "", ""),
-                      outputs=[result, base_image, base_details, info], queue=False, api_name=False)
-        refresh.click(refresh_weights, outputs=weights, queue=False)
-        clear.click(lambda: (None, "", ""), outputs=[base_image, base_details, info], queue=False)
+        def update_brightness(image, value):
+            if image is None or value is None:
+                return gr.skip()
+            return apply_brightness(image, value)[0]
+
+        source.change(lambda: (None, None), outputs=[result, base_image], queue=False, api_name=False)
+        clear.click(lambda: None, outputs=base_image, queue=False, api_name=False)
         generation = run.click(enhance, [source, weights, gamma, max_size, ensemble, brightness],
-                               [result, info, base_image, base_details], api_name="enhance", concurrency_limit=1)
-        brightness.release(apply_brightness, [base_image, brightness, base_details], [result, info],
-                           queue=False, api_name=False)
+                               [result, details_output, base_image], api_name="enhance", concurrency_limit=1,
+                               show_progress_on=result)
+        # Also pick up brightness changes made while a new image was being enhanced.
+        gr.on([brightness.change, base_image.change], update_brightness, [base_image, brightness], result,
+              queue=False, trigger_mode="always_last", show_progress="hidden", api_name=False)
+        demo.load(fn=None, js="""() => {
+            document.querySelectorAll("#rx-examples button.gallery-item").forEach((button, index) => {
+                button.setAttribute("aria-label", `Select example ${index + 1}`);
+            });
+            // Give the local toolbar the same discussion destination as the hosted demo.
+            if (!window.__gradio_space__) {
+                const shareSpace = "CaiYuanhao/Retinexformer";
+                window.__gradio_space__ = shareSpace;
+                document.addEventListener("gradio", ({detail}) => {
+                    if (detail?.event !== "share" || !detail.data?.description) return;
+                    const url = new URL(`https://huggingface.co/spaces/${shareSpace}/discussions/new`);
+                    url.searchParams.set("description", detail.data.description);
+                    window.open(url.toString(), "_blank", "noopener,noreferrer");
+                });
+            }
+            // In the Hub iframe, viewport units include the height Gradio reports for its footer.
+            if (window.parent === window) return;
+            function fitToHub() {
+                if (!window.parentIFrame?.getPageInfo) return;
+                window.removeEventListener("message", fitToHub);
+                window.parentIFrame.getPageInfo(({clientHeight, offsetTop}) => {
+                    const height = clientHeight - Math.max(0, offsetTop) - 54;
+                    if (height > 0) document.documentElement.style.setProperty("--rx-hub-height", `${height}px`);
+                });
+            }
+            window.addEventListener("message", fitToHub);
+            fitToHub();
+        }""", api_name=False)
         if usage is not None:
             usage.bind(demo, generation)
     return demo.queue(max_size=16)
@@ -302,7 +358,7 @@ def main():
     except (OSError, ValueError, KeyError) as error:
         parser.error(str(error))
     if not enhancer.checkpoints:
-        print("No weights found. Download a Retinexformer .pth into pretrained_weights, then click Refresh weights.")
+        print(f"No weights found. Download a Retinexformer .pth into {enhancer.weights_dir}, then reload the page.")
     build_demo(enhancer).launch(server_name=args.host, server_port=args.port, share=args.share)
 
 

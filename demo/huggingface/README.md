@@ -21,7 +21,7 @@ tags:
 
 Online demo for **Retinexformer: One-stage Retinex-based Transformer for Low-light Image Enhancement (ICCV 2023)**.
 
-Upload a low-light photo or choose an example, select a model and click **Enhance image**. Adjust **Output brightness** after inference and download the result as a PNG.
+Upload a low-light photo or select an example, then click **Enhance image**. In **Advanced settings**, move **Input gamma** below 1 to brighten the input for the next run. Drag **Output brightness** to adjust the current result. Both sliders default to 1. Use the download button on the result to save the PNG.
 
 All nine official Retinexformer checkpoints are downloaded automatically from the model repository. GPU inference uses ZeroGPU when available; CPU hosting is also supported. Images are resized to the selected maximum edge length to fit the hosted resources.
 

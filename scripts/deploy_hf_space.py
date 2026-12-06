@@ -15,10 +15,11 @@ def prepare_bundle(destination, hardware):
     destination = Path(destination)
     destination.mkdir(parents=True, exist_ok=True)
     files = [
-        "app.py", "requirements-demo.txt", "basicsr/models/archs/RetinexFormer_arch.py",
+        "app.py", "demo.css", "requirements-demo.txt", "basicsr/models/archs/RetinexFormer_arch.py",
         "Options/RetinexFormer_LOL_v1.yml", "figure/inference_demo.png",
     ]
     files.extend(str(path.relative_to(ROOT)) for path in sorted((ROOT / "demo/examples").iterdir()) if path.is_file())
+    files.extend(str(path.relative_to(ROOT)) for path in sorted((ROOT / "figure/badges").glob("*.svg")))
     for name in files:
         target = destination / name
         target.parent.mkdir(parents=True, exist_ok=True)

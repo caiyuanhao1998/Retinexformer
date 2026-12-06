@@ -446,14 +446,11 @@ python app.py
 
 Open **http://127.0.0.1:7862**, upload an image or click a bundled example, choose a model, and click **Enhance image**. Use the download icon to save the result as a PNG.
 
-- **Output brightness** adjusts the enhanced result instantly after inference; 1.0 keeps the original model output.
-- **Gamma curve** adjusts the input before inference. Start with 1.0; click **Enhance image** again after changing it.
-- **Maximum image size** limits memory use; **Self-ensemble** averages eight predictions for optional refinement.
-- **Inference details** shows the selected model, device, elapsed time, image dimensions and settings.
+In **Advanced settings**, **Input gamma** adjusts the input for the next run and **Output brightness** updates the current result. Both default to 1. **Max image size** sets the longest edge, and **Use self-ensemble** averages eight predictions.
 
 CUDA is selected automatically when available. Use `python app.py --cpu` for CPU inference or `python app.py --device cuda:1` to select a GPU. On a remote server, forward the port with `ssh -L 7862:127.0.0.1:7862 username@server` before opening the URL locally.
 
-![Retinexformer inference demo with example images and brightness control](figure/inference_demo.png)
+![Retinexformer online demo showing a low-light input, its enhanced result and the advanced settings](figure/inference_demo.png)
 
 *Five LOL-v1 example images are included; [source and attribution](demo/examples/README.md).*
 
