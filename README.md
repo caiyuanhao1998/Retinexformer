@@ -11,7 +11,7 @@
 [![Hugging Face](https://img.shields.io/badge/🤗%20Hugging%20Face-Model-yellow)](https://huggingface.co/CaiYuanhao/Retinexformer)
 [![Object Demo](https://img.shields.io/badge/🤗%20Online-Demo-yellow)](https://huggingface.co/spaces/CaiYuanhao/Retinexformer)
 
-[![Retinexformer enhancing four low-light scenes](figure/retinexformer-preview.webp)](https://caiyuanhao1998.github.io/assets/home/papers/retinexformer-computational-imaging.mp4)
+[![Retinexformer enhancing four low-light scenes](figure/retinexformer-preview.avif)](https://caiyuanhao1998.github.io/assets/home/papers/retinexformer-computational-imaging.mp4)
 
 </div>
 
