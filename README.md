@@ -11,10 +11,7 @@
 [![Hugging Face](https://img.shields.io/badge/🤗%20Hugging%20Face-Model-yellow)](https://huggingface.co/CaiYuanhao/Retinexformer)
 [![Object Demo](https://img.shields.io/badge/🤗%20Online-Demo-yellow)](https://huggingface.co/spaces/CaiYuanhao/Retinexformer)
 
-&nbsp;
-
-
-
+[![Retinexformer enhancing four low-light scenes](figure/retinexformer-preview.webp)](https://caiyuanhao1998.github.io/assets/home/papers/retinexformer-computational-imaging.mp4)
 
 </div>
 
@@ -122,11 +119,6 @@ Feel free to check the [Codalab leaderboard](https://codalab.lisn.upsaclay.fr/co
 
 </details>
 
-
-### Gallery
-|                          *NTIRE - dev - 2000x3000*                           |                          *NTIRE - challenge - 4000x6000*                           |
-| :----------------------------------------------------------: | :----------------------------------------------------------: |
-| [<img src="/figure/ntire_dev.png" height="250px"/>](https://imgsli.com/MjQ5Mzk5) | [<img src="/figure/ntire_challenge.png" height="250px"/>](https://imgsli.com/MjQ5NDAy) |
 
 &nbsp;
 
@@ -458,9 +450,6 @@ This enhances the bundled example and saves `results/demo/111.png`. Use `--image
 Prepare the corresponding benchmark datasets following Section 2, then run the original evaluation commands below.
 
 ```shell
-# activate the environment
-conda activate Retinexformer
-
 # LOL-v1
 python3 Enhancement/test_from_dataset.py --opt Options/RetinexFormer_LOL_v1.yml --weights pretrained_weights/LOL_v1.pth --dataset LOL_v1
 
