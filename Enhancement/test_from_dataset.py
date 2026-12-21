@@ -132,13 +132,27 @@ factor = 4
 dataset = args.dataset
 config = os.path.basename(args.opt).split('.')[0]
 checkpoint_name = os.path.basename(args.weights).split('.')[0]
-result_dir = os.path.join(args.result_dir, dataset, config, checkpoint_name)
-result_dir_input = os.path.join(args.result_dir, dataset, 'input')
-result_dir_gt = os.path.join(args.result_dir, dataset, 'gt')
+
+# Keep the default paths and isolate each combination of evaluation modes.
+modes = []
+if args.GT_mean:
+    modes.append('GT_mean')
+if args.self_ensemble:
+    modes.append('self_ensemble')
+
+result_root = args.result_dir
 output_dir = args.output_dir
-# stx()
+if modes:
+    mode = '_'.join(modes)
+    result_root = os.path.join(result_root, mode)
+    if output_dir:
+        output_dir = os.path.join(output_dir, mode)
+
+result_dir = os.path.join(result_root, dataset, config, checkpoint_name)
+result_dir_input = os.path.join(result_root, dataset, 'input')
+result_dir_gt = os.path.join(result_root, dataset, 'gt')
 os.makedirs(result_dir, exist_ok=True)
-if args.output_dir != '':
+if output_dir:
     os.makedirs(output_dir, exist_ok=True)
 
 psnr = []

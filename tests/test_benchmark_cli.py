@@ -41,7 +41,7 @@ class BenchmarkCliTests(unittest.TestCase):
         self.target.mkdir()
         self.output = self.folder / "output"
 
-    def evaluate(self, ensemble=False):
+    def evaluate(self, *flags, custom_output=True):
         config = yaml.safe_load((ROOT / "Options/RetinexFormer_LOL_v1.yml").read_text())
         config["datasets"]["val"]["dataroot_lq"] = str(self.input)
         config["datasets"]["val"]["dataroot_gt"] = str(self.target)
@@ -51,10 +51,10 @@ class BenchmarkCliTests(unittest.TestCase):
             sys.executable, str(ROOT / "Enhancement/test_from_dataset.py"),
             "--opt", str(path), "--weights", str(self.weights), "--dataset", "LOL_v1",
             "--gpus", os.environ.get("CUDA_VISIBLE_DEVICES", "0"),
-            "--output_dir", str(self.output), "--result_dir", str(self.folder / "results"),
+            "--result_dir", str(self.folder / "results"), *flags,
         ]
-        if ensemble:
-            command.append("--self_ensemble")
+        if custom_output:
+            command.extend(["--output_dir", str(self.output)])
         return subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=90, check=False)
 
     def test_missing_images_fail_instead_of_nan_success(self):
@@ -104,15 +104,34 @@ class BenchmarkCliTests(unittest.TestCase):
             with Image.open(self.output / Path(src).with_suffix(".png")) as image:
                 self.assertEqual(image.size, size)
 
+    def test_evaluation_modes_preserve_previous_results(self):
+        Image.new("RGB", (32, 32), (25, 25, 25)).save(self.input / "one.png")
+        Image.new("RGB", (32, 32), (80, 80, 80)).save(self.target / "one.png")
+        modes = [
+            ((), ""),
+            (("--GT_mean",), "GT_mean"),
+            (("--self_ensemble",), "self_ensemble"),
+            (("--self_ensemble", "--GT_mean"), "GT_mean_self_ensemble"),
+        ]
+        saved = {}
+        for flags, directory in modes:
+            with self.subTest(flags=flags):
+                result = self.evaluate(*flags, custom_output=False)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                path = self.folder / "results" / directory / "LOL_v1/config/weights/one.png"
+                saved[path] = path.read_bytes()
+                for previous, content in saved.items():
+                    self.assertEqual(previous.read_bytes(), content)
+
     def test_odd_width_high_resolution_keeps_dimensions(self):
         size = (65, 3001)
         Image.new("RGB", size, (25, 25, 25)).save(self.input / "odd.png")
         Image.new("RGB", size, (80, 80, 80)).save(self.target / "odd.png")
-        for ensemble in [False, True]:
-            with self.subTest(self_ensemble=ensemble):
-                result = self.evaluate(ensemble=ensemble)
+        for flags, folder in [((), self.output), (("--self_ensemble",), self.output / "self_ensemble")]:
+            with self.subTest(flags=flags):
+                result = self.evaluate(*flags)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                with Image.open(self.output / "odd.png") as image:
+                with Image.open(folder / "odd.png") as image:
                     self.assertEqual(image.size, size)
                 metrics = re.findall(r"(?:PSNR|SSIM):\s*(\S+)", result.stdout)
                 self.assertEqual(len(metrics), 2)

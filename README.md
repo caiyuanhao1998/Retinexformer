@@ -449,6 +449,8 @@ This enhances the bundled example and saves `results/demo/111.png`. Use `--image
 
 Prepare the corresponding benchmark datasets following Section 2, then run the original evaluation commands below.
 
+Default evaluations keep their existing output paths. With `--GT_mean` or `--self_ensemble`, the evaluator adds a `GT_mean/` or `self_ensemble/` subdirectory under `--result_dir` (default `./results/`). With both flags it uses `GT_mean_self_ensemble/`. The same layout applies to `--output_dir` for LOL, FiveK and NTIRE. Repeating a mode in the same directory replaces that mode's previous outputs.
+
 ```shell
 # LOL-v1
 python3 Enhancement/test_from_dataset.py --opt Options/RetinexFormer_LOL_v1.yml --weights pretrained_weights/LOL_v1.pth --dataset LOL_v1
