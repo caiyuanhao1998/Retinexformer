@@ -71,6 +71,39 @@ class BenchmarkCliTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("matching input/target counts", result.stderr)
 
+    def test_equal_counts_with_different_image_ids_fail_before_inference(self):
+        for folder, names in [(self.input, ["111.png", "146.png"]),
+                              (self.target, ["111.png", "179.png"])]:
+            for name in names:
+                Image.new("RGB", (32, 32)).save(folder / name)
+        result = self.evaluate()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Missing targets for ['146']", result.stderr)
+        self.assertIn("unexpected targets ['179']", result.stderr)
+        self.assertNotIn("PSNR:", result.stdout)
+        self.assertFalse(list(self.output.glob("*.png")))
+
+    def test_duplicate_image_ids_are_ambiguous(self):
+        for folder in [self.input, self.target]:
+            for name in ["one.png", "one.jpg"]:
+                Image.new("RGB", (32, 32)).save(folder / name)
+        result = self.evaluate()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Duplicate image ID 'one'", result.stderr)
+        self.assertFalse(list(self.output.glob("*.png")))
+
+    def test_pairs_by_id_when_extensions_change_sort_order(self):
+        # Natural sorting orders both JPGs first, but they have different IDs and sizes.
+        pairs = [("1.jpg", "1.png", (32, 32)), ("01.png", "01.jpg", (40, 32))]
+        for src, gt, size in pairs:
+            Image.new("RGB", size, (25, 25, 25)).save(self.input / src)
+            Image.new("RGB", size, (80, 80, 80)).save(self.target / gt)
+        result = self.evaluate()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for src, _, size in pairs:
+            with Image.open(self.output / Path(src).with_suffix(".png")) as image:
+                self.assertEqual(image.size, size)
+
     def test_odd_width_high_resolution_keeps_dimensions(self):
         size = (65, 3001)
         Image.new("RGB", size, (25, 25, 25)).save(self.input / "odd.png")

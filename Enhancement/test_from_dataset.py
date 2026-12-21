@@ -26,6 +26,18 @@ from skimage import metrics
 from basicsr.models import create_model
 from basicsr.utils.options import dict2str, parse
 
+
+def index_by_stem(paths):
+    """Map each image ID to one path, allowing different input and GT extensions."""
+    by_stem = {}
+    for path in paths:
+        stem = os.path.splitext(os.path.basename(path))[0]
+        if stem in by_stem:
+            raise ValueError(f'Duplicate image ID {stem!r} in {by_stem[stem]} and {path}.')
+        by_stem[stem] = path
+    return by_stem
+
+
 def self_ensemble(x, model):
     def forward_transformed(x, hflip, vflip, rotate, model):
         if hflip:
@@ -227,8 +239,18 @@ else:
             f'Expected matching input/target counts, got '
             f'{len(input_paths)} and {len(target_paths)}.')
 
+    inputs = index_by_stem(input_paths)
+    targets = index_by_stem(target_paths)
+    if inputs.keys() != targets.keys():
+        missing = sorted(inputs.keys() - targets.keys())
+        extra = sorted(targets.keys() - inputs.keys())
+        raise ValueError(
+            f'Input/target image IDs differ. Missing targets for {missing[:5]}, '
+            f'unexpected targets {extra[:5]}.')
+
     with torch.inference_mode():
-        for inp_path, tar_path in tqdm(zip(input_paths, target_paths), total=len(target_paths)):
+        for stem, inp_path in tqdm(inputs.items()):
+            tar_path = targets[stem]
 
             torch.cuda.ipc_collect()
             torch.cuda.empty_cache()
